@@ -1,0 +1,391 @@
+// Prisma schema – MySQL (use `prisma db push` for schema changes)
+// Auth.js tables + extended User
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String  @map("user_id")
+  type              String
+  provider          String
+  providerAccountId String  @map("provider_account_id")
+  refresh_token      String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique @map("session_token")
+  userId       String   @map("user_id")
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime? @map("email_verified")
+  image         String?
+  avatar        String?
+  password      String?   @db.Text
+  role          String    @default("user")
+
+  phone         String?
+  workPhone     String?   @map("work_phone")
+  mobileNumber  String?   @map("mobile_number")
+  address       String?   @db.Text
+  zip           String?
+  city          String?
+  country       String?
+
+  departmentId  String?   @map("department_id")
+  department    Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  managedDepartments Department[] @relation("DepartmentManager")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  accounts Account[]
+  sessions Session[]
+
+  assignedProjects  Project[] @relation("ProjectAssignedTo")
+  assigneeProjects  Project[] @relation("ProjectAssignee")
+  assignedTasks     ProjectTask[] @relation("TaskAssignedTo")
+  notificationRecipients SettingNotificationRecipient[]
+
+  @@map("users")
+}
+
+model Department {
+  id          String   @id @default(cuid())
+  name        String
+  description String?  @db.Text
+  parentId    String?  @map("parent_id")
+  parent      Department?  @relation("DepartmentParent", fields: [parentId], references: [id], onDelete: SetNull)
+  children   Department[] @relation("DepartmentParent")
+  managerId   String?  @map("manager_id")
+  manager     User?    @relation("DepartmentManager", fields: [managerId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users User[]
+
+  @@map("departments")
+}
+
+model ProductCategory {
+  id        String   @id @default(cuid())
+  name      String
+  image     String?
+  order     Int      @default(0)
+  parentId  String?  @map("parent_id")
+  parent    ProductCategory?  @relation("CategoryParent", fields: [parentId], references: [id], onDelete: SetNull)
+  children  ProductCategory[] @relation("CategoryParent")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products  Product[]
+
+  @@map("product_categories")
+}
+
+model Brand {
+  id        String   @id @default(cuid())
+  name      String
+  logo      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products Product[]
+
+  @@map("brands")
+}
+
+model Product {
+  id              String   @id @default(cuid())
+  name            String
+  description     String?  @db.Text
+  code            String?
+  slug            String?  @unique
+  erpCode         String?  @map("erp_code")
+  manufactureCode String?  @map("manufacture_code")
+  price           Decimal? @db.Decimal(10, 2)
+  isService       Boolean  @default(false) @map("is_service")
+
+  categoryId String?          @map("category_id")
+  category   ProductCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  brandId    String?          @map("brand_id")
+  brand      Brand?           @relation(fields: [brandId], references: [id], onDelete: SetNull)
+
+  image     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  images           ProductImage[]
+  customerProducts CustomerProduct[]
+  projectItems     ProjectItem[]
+
+  @@map("products")
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  url       String
+  order     Int     @default(0)
+  isDefault Boolean @default(false) @map("is_default")
+
+  productId String  @map("product_id")
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@map("product_images")
+}
+
+model Contact {
+  id         String  @id @default(cuid())
+  name       String
+  afm        String?
+  phone01    String? @map("phone_01")
+  phone02    String? @map("phone_02")
+  email      String?
+  address    String? @db.Text
+  city       String?
+  country    String?
+  logo       String?
+  isCustomer Boolean @default(false) @map("is_customer")
+  isSupplier Boolean @default(false) @map("is_supplier")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  customerProducts CustomerProduct[]
+  projects         Project[]
+
+  @@map("contacts")
+}
+
+model CustomerProduct {
+  id              String    @id @default(cuid())
+  contactId       String    @map("contact_id")
+  contact         Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  productId       String    @map("product_id")
+  product         Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  serialNumber    String?   @map("serial_number")
+  warrantyExpires DateTime? @map("warranty_expires")
+  createdAt       DateTime  @default(now())
+
+  @@map("customer_products")
+}
+
+model Project {
+  id          String    @id @default(cuid())
+  name        String
+  description String?   @db.Text
+  startDate   DateTime? @map("start_date")
+  endDate     DateTime? @map("end_date")
+  status      String    @default("assigned")
+  completion  Int       @default(0)
+
+  address     String?   @db.Text
+  zip         String?
+  city        String?
+  country     String?
+  lat         Float?
+  lng         Float?
+
+  customerId  String?   @map("customer_id")
+  customer    Contact?  @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  assignedToId String?  @map("assigned_to_id")
+  assignedTo   User?    @relation("ProjectAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  assigneeId  String?   @map("assignee_id")
+  assignee    User?     @relation("ProjectAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  items ProjectItem[]
+  files ProjectFile[]
+  tasks ProjectTask[]
+  templates ProjectTemplate[]
+
+  @@map("projects")
+}
+
+model ProjectTemplate {
+  id          String   @id @default(cuid())
+  name        String
+  description String?  @db.Text
+  projectId   String?  @map("project_id")
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tasks ProjectTemplateTask[]
+
+  @@map("project_templates")
+}
+
+model ProjectTemplateTask {
+  id          String               @id @default(cuid())
+  templateId  String               @map("template_id")
+  template    ProjectTemplate      @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  parentId    String?              @map("parent_id")
+  parent      ProjectTemplateTask? @relation("TemplateTaskParent", fields: [parentId], references: [id], onDelete: Cascade)
+  children    ProjectTemplateTask[] @relation("TemplateTaskParent")
+  title       String
+  description String?              @db.Text
+  order       Int                  @default(0)
+  status      String               @default("pending")
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  @@map("project_template_tasks")
+}
+
+model ProjectFile {
+  id        String  @id @default(cuid())
+  projectId String  @map("project_id")
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  name      String
+  url       String
+  size      Int     @default(0)
+  mimeType  String? @map("mime_type")
+
+  createdAt DateTime @default(now())
+
+  @@map("project_files")
+}
+
+model ProjectItem {
+  id        String  @id @default(cuid())
+  projectId String  @map("project_id")
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  productId String  @map("product_id")
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity  Int     @default(1)
+  note      String? @db.Text
+
+  createdAt DateTime @default(now())
+
+  @@map("project_items")
+}
+
+model ProjectTask {
+  id          String    @id @default(cuid())
+  projectId   String    @map("project_id")
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parentId    String?   @map("parent_id")
+  parent      ProjectTask?  @relation("TaskParent", fields: [parentId], references: [id], onDelete: Cascade)
+  children    ProjectTask[] @relation("TaskParent")
+  title       String
+  description String?   @db.Text
+  startedAt   DateTime? @map("started_at")
+  endedAt     DateTime? @map("ended_at")
+  order       Int       @default(0)
+  status      String    @default("pending")
+
+  assignedToId String?  @map("assigned_to_id")
+  assignedTo   User?    @relation("TaskAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  files ProjectTaskFile[]
+
+  @@map("project_tasks")
+}
+
+model ProjectTaskFile {
+  id      String      @id @default(cuid())
+  taskId  String      @map("task_id")
+  task    ProjectTask @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  name    String
+  url     String
+  size    Int         @default(0)
+  mimeType String?   @map("mime_type")
+
+  createdAt DateTime  @default(now())
+
+  @@map("project_task_files")
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+model AppSetting {
+  id                            String   @id @default(cuid())
+  key                           String   @unique @default("main")
+  smtpHost                      String?  @map("smtp_host")
+  smtpPort                      Int?     @map("smtp_port")
+  smtpSecure                    Boolean  @default(false) @map("smtp_secure")
+  smtpUser                      String?  @map("smtp_user")
+  smtpPassword                  String?  @db.Text @map("smtp_password")
+  smtpFromName                  String?  @map("smtp_from_name")
+  smtpFromEmail                 String?  @map("smtp_from_email")
+  smtpReplyTo                   String?  @map("smtp_reply_to")
+  companyName                   String?  @map("company_name")
+  companyEmail                  String?  @map("company_email")
+  companyWebsite                String?  @map("company_website")
+  companyAfm                    String?  @map("company_afm")
+  companyPhone                  String?  @map("company_phone")
+  companyAddress                String?  @db.Text @map("company_address")
+  companyCity                   String?  @map("company_city")
+  companyCountry                String?  @map("company_country")
+  companyLogoUrl                String?  @db.Text @map("company_logo_url")
+  emailFooterNote               String?  @db.Text @map("email_footer_note")
+  notifyOnTaskCompleted         Boolean  @default(true) @map("notify_on_task_completed")
+  notifyOnTaskStatusChanged     Boolean  @default(true) @map("notify_on_task_status_changed")
+  notifyTaskAssignee            Boolean  @default(true) @map("notify_task_assignee")
+  notifyProjectAssignedTo       Boolean  @default(true) @map("notify_project_assigned_to")
+  notifyProjectAssignee         Boolean  @default(false) @map("notify_project_assignee")
+  notifyAdmins                  Boolean  @default(false) @map("notify_admins")
+  notificationDigest            String   @default("instant") @map("notification_digest")
+  createdAt                     DateTime @default(now())
+  updatedAt                     DateTime @updatedAt
+
+  notificationRecipients SettingNotificationRecipient[]
+
+  @@map("app_settings")
+}
+
+model SettingNotificationRecipient {
+  id         String     @id @default(cuid())
+  settingsId String     @map("settings_id")
+  settings   AppSetting @relation(fields: [settingsId], references: [id], onDelete: Cascade)
+  userId     String     @map("user_id")
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventType  String     @map("event_type")
+  createdAt  DateTime   @default(now())
+
+  @@unique([settingsId, userId, eventType])
+  @@map("settings_notification_recipients")
+}
